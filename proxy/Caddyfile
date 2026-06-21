@@ -1,0 +1,20 @@
+# Caddy reverse proxy.
+# Replace `localhost` with your real domain in production for automatic HTTPS.
+# The WhatsApp webhook MUST be reachable over HTTPS.
+
+{$PUBLIC_BASE_URL:localhost} {
+	# WhatsApp inbound webhook + REST API
+	handle /webhook* {
+		reverse_proxy api:4000
+	}
+	handle /api* {
+		reverse_proxy api:4000
+	}
+
+	# Admin portal (everything else)
+	handle {
+		reverse_proxy web:3000
+	}
+
+	encode gzip zstd
+}

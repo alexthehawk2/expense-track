@@ -1,0 +1,111 @@
+// Prisma schema — AI WhatsApp Expense Tracker
+// Mirrors the data model in plan.md §5.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String        @id @default(uuid())
+  whatsappNumber String        @unique @map("whatsapp_number")
+  displayName    String?       @map("display_name")
+  email          String?       @unique
+  passwordHash   String?       @map("password_hash")
+  baseCurrency   String        @default("INR") @map("base_currency")
+  timezone       String        @default("Asia/Kolkata")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  llmSettings    LlmSetting[]
+  categories     Category[]
+  expenses       Expense[]
+  messages       Message[]
+  budgets        Budget[]
+
+  @@map("users")
+}
+
+model LlmSetting {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  provider  String // 'anthropic' | 'gemini'
+  model     String
+  apiKeyEnc String   @map("api_key_enc") // AES-256-GCM ciphertext
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("llm_settings")
+}
+
+model Category {
+  id       String  @id @default(uuid())
+  userId   String? @map("user_id") // null = system default
+  name     String
+  icon     String?
+  color    String?
+  isSystem Boolean @default(false) @map("is_system")
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+  budgets  Budget[]
+
+  @@unique([userId, name])
+  @@map("categories")
+}
+
+model Expense {
+  id            String   @id @default(uuid())
+  userId        String   @map("user_id")
+  amount        Decimal  @db.Decimal(12, 2)
+  currency      String   @default("INR")
+  categoryId    String?  @map("category_id")
+  merchant      String?
+  description   String?
+  paymentMethod String?  @map("payment_method") // cash, upi, card...
+  spentAt       DateTime @map("spent_at") @db.Date
+  source        String   @default("whatsapp") // whatsapp | manual | import
+  rawMessage    String?  @map("raw_message")
+  confidence    Float    @default(1)
+  needsReview   Boolean  @default(false) @map("needs_review")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([userId, spentAt])
+  @@index([userId, categoryId])
+  @@map("expenses")
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  direction String // 'in' | 'out'
+  body      String
+  intent    String? // 'log_expense' | 'query' | 'correction' | 'other'
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("messages")
+}
+
+model Budget {
+  id          String  @id @default(uuid())
+  userId      String  @map("user_id")
+  categoryId  String? @map("category_id")
+  period      String  @default("monthly") // monthly | weekly
+  limitAmount Decimal @map("limit_amount") @db.Decimal(12, 2)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@map("budgets")
+}
